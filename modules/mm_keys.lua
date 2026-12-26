@@ -34,6 +34,7 @@ M.events = {
   "READY_CHECK_FINISHED",
   "LFG_LIST_APPLICATION_STATUS_UPDATED",
   "LFG_LIST_JOINED_GROUP",
+  "LFG_LIST_SEARCH_RESULT_UPDATED",
   "CHAT_MSG_PARTY",
   "CHAT_MSG_PARTY_LEADER",
   "CHAT_MSG_INSTANCE_CHAT",
@@ -600,6 +601,24 @@ function M:GetOptions()
   }
 end
 
+-- Keep a bounded, session-only trace. It is printed locally on demand and
+-- never includes group/player names or sends diagnostic data to party chat.
+function M:TraceMMFlow(reason)
+  local trace = self._mmFlowTrace or {}
+  self._mmFlowTrace = trace
+  if #trace >= 40 then table.remove(trace, 1) end
+  trace[#trace + 1] = string.format("%.1f %s", GetTime(), reason)
+end
+
+function M:DebugMMFlow()
+  if not DEFAULT_CHAT_FRAME then return end
+  local function line(text) DEFAULT_CHAT_FRAME:AddMessage("Kaldo MM flow: " .. text) end
+  line("destination=" .. tostring(self._focusKickChallengeMapID)
+    .. ", run started=" .. tostring(self._focusKickRunStarted)
+    .. ", popup pending=" .. tostring(self._acceptedTeleportGroup ~= nil))
+  for _, entry in ipairs(self._mmFlowTrace or {}) do line(entry) end
+end
+
 function M:HookFocusKickReadyCheck()
   if self._focusKickReadyCheckHooked or not hooksecurefunc
       or not (C_PartyInfo and C_PartyInfo.DoReadyCheck) then return end
@@ -622,6 +641,7 @@ function M:OnRegister()
   self._lastTeleportPromptID = nil
   self._lastAcceptedGroupID = nil
   self._acceptedTeleportGroup = nil
+  self._acceptedGroupData = nil
   self._focusKickChallengeMapID = nil
   self._focusKickRunStarted = false
   self._focusKickReadyCheckHandled = false
@@ -629,6 +649,8 @@ function M:OnRegister()
   self._lastFocusKickAnnouncement = nil
   self._lastReminder = 0
   self._lastKeysResponseAt = 0
+  self._mmFlowTrace = {}
+  self:TraceMMFlow(self._wasInGroup and "addon loaded while grouped" or "addon loaded solo")
   self._seasonBestOverlays = {}
   self._scorePercentileOverlay = nil
   self._communitiesHooked = false
@@ -1682,6 +1704,7 @@ local function getGroupDataFromSearchResultID(searchResultID, fallbackGroupName)
     groupName = groupName,
     keyLabel = extractKeyLabel(groupName, ri),
     searchResultID = searchResultID,
+    activityIDs = ri.activityIDs or (ri.activityID and { ri.activityID }),
     mapChallengeModeID = getAcceptedChallengeMapID(ri),
   }
 end
@@ -1711,6 +1734,55 @@ local function getAcceptedGroupDataFromEventArgs(searchResultID, status, nameFro
   end
 
   return nil
+end
+
+-- Later LFG events may contain only a name, or lose the search result
+-- altogether. Keep the destination captured at invitation time in that case.
+local function mergeAcceptedGroupData(cached, data)
+  if not data then return cached end
+  if not cached or cached.searchResultID ~= data.searchResultID then return data end
+  local sameActivities = true
+  if data.activityIDs then
+    sameActivities = cached.activityIDs and #cached.activityIDs == #data.activityIDs
+    if sameActivities then
+      for i, id in ipairs(data.activityIDs) do
+        if cached.activityIDs[i] ~= id then sameActivities = false; break end
+      end
+    end
+  else
+    data.keyLabel = cached.keyLabel or data.keyLabel
+  end
+  for key, value in pairs(cached) do
+    if data[key] == nil and (key ~= "mapChallengeModeID" or sameActivities) then
+      data[key] = value
+    end
+  end
+  data.inviteAccepted = cached.inviteAccepted or data.inviteAccepted
+  return data
+end
+
+function M:RefreshAcceptedGroupData(searchResultID)
+  local db = self.db or self:EnsureDB()
+  if not db.enabled then return end
+  local pending = self._pendingAcceptedGroupData
+  if pending and not pending.mapChallengeModeID and (GetTime() - (self._pendingAcceptedAt or 0)) <= 30
+      and (not searchResultID or searchResultID == pending.searchResultID) then
+    pending = mergeAcceptedGroupData(pending,
+      getGroupDataFromSearchResultID(pending.searchResultID, pending.groupName))
+    pending.mapChallengeModeID = getAcceptedChallengeMapID(pending) or pending.mapChallengeModeID
+    self._pendingAcceptedGroupData = pending
+  end
+  local data = self._acceptedGroupData
+  -- Once resolved, the accepted destination is stable. Search result IDs
+  -- belong to the search cache and may later be reused for another listing.
+  if not data or data.mapChallengeModeID
+      or (searchResultID and searchResultID ~= data.searchResultID) then return end
+  data = mergeAcceptedGroupData(data,
+    getGroupDataFromSearchResultID(data.searchResultID, data.groupName))
+  -- Activity IDs survive removal of the listing and can be resolved once
+  -- CHALLENGE_MODE_MAPS_UPDATE makes the challenge maps available.
+  data.mapChallengeModeID = getAcceptedChallengeMapID(data) or data.mapChallengeModeID
+  self:AnnounceAcceptedGroup(data)
 end
 
 function M:UpdateFocusKickMacro()
@@ -1786,32 +1858,35 @@ function M:IsFocusKickDungeon()
 end
 
 function M:AnnounceFocusKick(localStart)
-  if self._focusKickReadyCheckHandled then return end
+  local function skip(reason) self:TraceMMFlow("focus kick skipped: " .. reason) end
+  if self._focusKickReadyCheckHandled then skip("already announced for this check"); return end
   local db = self.db or self:EnsureDB()
-  if not (db.enabled and db.focus_kick_enabled) then return end
-  if InCombatLockdown and InCombatLockdown() then return end
-  if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return end
-  if self._focusKickRunStarted then return end
-  if C_ChallengeMode and C_ChallengeMode.IsChallengeModeActive and C_ChallengeMode.IsChallengeModeActive() then return end
-  if C_PartyInfo and C_PartyInfo.IsChallengeModeActive and C_PartyInfo.IsChallengeModeActive() then return end
-  if not (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid()) then return end
-  if not self:IsFocusKickDungeon() then return end
+  if not (db.enabled and db.focus_kick_enabled) then skip("disabled"); return end
+  if InCombatLockdown and InCombatLockdown() then skip("combat"); return end
+  if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then skip("chat lockdown"); return end
+  if self._focusKickRunStarted then skip("run already started"); return end
+  if C_ChallengeMode and C_ChallengeMode.IsChallengeModeActive and C_ChallengeMode.IsChallengeModeActive() then skip("active challenge"); return end
+  if C_PartyInfo and C_PartyInfo.IsChallengeModeActive and C_PartyInfo.IsChallengeModeActive() then skip("active party challenge"); return end
+  if not (IsInGroup and IsInGroup()) or (IsInRaid and IsInRaid()) then skip("no dungeon party"); return end
+  self:RefreshAcceptedGroupData()
+  if not self:IsFocusKickDungeon() then skip("no confirmed Mythic+ destination in this instance"); return end
   -- A rejected DoReadyCheck request must not announce anything. Read the
   -- timer only after combat/chat lockdown checks because it can be secret.
   if localStart then
     local timeLeft = GetReadyCheckTimeLeft and GetReadyCheckTimeLeft()
-    if not timeLeft or (issecretvalue and issecretvalue(timeLeft)) or timeLeft <= 0 then return end
+    if not timeLeft or (issecretvalue and issecretvalue(timeLeft)) or timeLeft <= 0 then skip("local request not confirmed yet"); return end
   end
   local now = GetTime()
-  if self._lastFocusKickAnnouncement and (now - self._lastFocusKickAnnouncement) < 5 then return end
-  if not self:UpdateFocusKickMacro() then return end
+  if self._lastFocusKickAnnouncement and (now - self._lastFocusKickAnnouncement) < 5 then skip("announcement throttle"); return end
+  if not self:UpdateFocusKickMacro() then skip("macro unavailable"); return end
   local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
-  if not send then return end
+  if not send then skip("chat API unavailable"); return end
   local icon, marker = getFocusKickMarker(db.focus_kick_icon)
   -- Deliberately English so the convention is readable in international groups.
   local message = string.format("[Kaldo Tweaks] My focus kick marker is {rt%d} (%s).", icon, marker.name)
   local channel = IsInGroup(LE_PARTY_CATEGORY_INSTANCE or 2) and "INSTANCE_CHAT" or "PARTY"
   send(message, channel)
+  self:TraceMMFlow("focus kick announced")
   -- Only a sent announcement consumes the check. A local READY_CHECK may
   -- arrive inside DoReadyCheck before its post-hook can inspect the state.
   self._focusKickReadyCheckHandled = true
@@ -1819,6 +1894,7 @@ function M:AnnounceFocusKick(localStart)
 end
 
 function M:DismissAcceptedTeleportPrompt()
+  if self._acceptedTeleportGroup then self:TraceMMFlow("teleport popup dismissed") end
   self._acceptedTeleportGroup = nil
   if self._acceptedTeleportPrompt and not (InCombatLockdown and InCombatLockdown()) then
     self._acceptedTeleportPrompt:Hide()
@@ -1957,12 +2033,15 @@ end
 
 function M:ShowAcceptedTeleportPrompt(groupData)
   local db = self.db or self:EnsureDB()
+  if self._focusKickRunStarted then return end
   if not (db.enabled and db.accept_teleport_prompt and type(groupData) == "table"
       and DUNGEON_TELEPORT_SPELLS[groupData.mapChallengeModeID]) then return end
   local identity = tostring(groupData.searchResultID or groupData.groupName)
   if self._lastTeleportPromptID == identity then return end
   self._lastTeleportPromptID = identity
   self._acceptedTeleportGroup = groupData
+  self:TraceMMFlow(InCombatLockdown and InCombatLockdown()
+    and "teleport popup deferred by combat" or "teleport popup requested")
   self:RefreshAcceptedTeleportPrompt()
 end
 
@@ -1970,12 +2049,21 @@ function M:AnnounceAcceptedGroup(groupData)
   local groupName = type(groupData) == "table" and groupData.groupName or groupData
   if not groupName or groupName == "" then return end
   local identity = tostring(type(groupData) == "table" and groupData.searchResultID or groupName)
+  if type(groupData) == "table" then
+    groupData = mergeAcceptedGroupData(self._acceptedGroupData, groupData)
+    self._acceptedGroupData = groupData
+    -- Destination enrichment must happen even if the acceptance reminder was
+    -- already sent with partial data. Popup deduplication stays independent.
+    if self._focusKickChallengeMapID ~= groupData.mapChallengeModeID then
+      self:TraceMMFlow("accepted destination=" .. tostring(groupData.mapChallengeModeID))
+    end
+    self._focusKickChallengeMapID = groupData.mapChallengeModeID
+    self:ShowAcceptedTeleportPrompt(groupData)
+  end
   if self._lastAcceptedGroupID == identity then return end
   self._lastAcceptedGroupID = identity
-  -- Keep the Mythic+ destination even after the teleport popup is dismissed.
-  self._focusKickChallengeMapID = type(groupData) == "table" and groupData.mapChallengeModeID or nil
+  self:TraceMMFlow("new group acceptance; destination=" .. tostring(self._focusKickChallengeMapID))
   local db = self.db or self:EnsureDB()
-  self:ShowAcceptedTeleportPrompt(groupData)
   if not (db.accept_reminder_chat or db.accept_reminder_screen) then return end
   local keyLabel = type(groupData) == "table" and groupData.keyLabel or nil
 
@@ -2008,10 +2096,15 @@ function M:AnnounceAcceptedGroup(groupData)
 end
 
 function M:ClearAcceptedGroupState()
+  self:TraceMMFlow("group context cleared")
   self:DismissAcceptedTeleportPrompt()
   self._lastTeleportPromptID = nil
   self._lastAcceptedGroupID = nil
+  self._acceptedGroupData = nil
   self._focusKickChallengeMapID = nil
+  self._focusKickRunStarted = false
+  self._focusKickReadyCheckHandled = false
+  self._lastFocusKickAnnouncement = nil
   self._pendingAcceptedGroupData = nil
   self._pendingAcceptedAt = 0
 end
@@ -2162,6 +2255,7 @@ function M:OnEvent(event, ...)
   end
   if event == "CHALLENGE_MODE_MAPS_UPDATE" or event == "SPELLS_CHANGED" then
     self:QueueChallengesRefresh()
+    self:RefreshAcceptedGroupData()
     if event == "SPELLS_CHANGED" then self:RefreshAcceptedTeleportPrompt() end
     return
   end
@@ -2192,6 +2286,7 @@ function M:OnEvent(event, ...)
     or event == "PLAYER_SPECIALIZATION_CHANGED" then
     self:CheckGroupJoinReminder()
     if event == "PLAYER_ENTERING_WORLD" then
+      self:RefreshAcceptedGroupData()
       self:RefreshAcceptedTeleportPrompt()
       self:UpdateFocusKickMacro()
       if not (IsInInstance and IsInInstance()) then self._focusKickRunStarted = false end
@@ -2211,6 +2306,7 @@ function M:OnEvent(event, ...)
     self:UpdateGuildScoreFilterButton()
     if event == "CHALLENGE_MODE_START" then
       self._focusKickRunStarted = true
+      self:TraceMMFlow("challenge started")
       self:DismissAcceptedTeleportPrompt()
     elseif event == "CHALLENGE_MODE_RESET" then
       self._focusKickRunStarted = false
@@ -2236,30 +2332,43 @@ function M:OnEvent(event, ...)
     -- The third argument is OLD status, not pending status. An invitation
     -- being cancelled must never be stored as a fresh accepted application.
     local searchResultID, status, _, groupName = ...
+    self:TraceMMFlow("application status=" .. tostring(status))
+    local pending = self._pendingAcceptedGroupData
+    if pending and (GetTime() - (self._pendingAcceptedAt or 0)) > 30 then pending = nil end
     local data = getAcceptedGroupDataFromEventArgs(searchResultID, status, groupName)
-    if data and data.groupName and data.groupName ~= "" then
-      data.inviteAccepted = status == "inviteaccepted"
-      self._pendingAcceptedGroupData = data
-      self._pendingAcceptedAt = GetTime and GetTime() or 0
+    if status == "invited" or status == "inviteaccepted" then
+      data = mergeAcceptedGroupData(pending and pending.searchResultID == searchResultID and pending, data)
+      if data then
+        data.inviteAccepted = data.inviteAccepted or status == "inviteaccepted"
+        self._pendingAcceptedGroupData = data
+        self._pendingAcceptedAt = GetTime()
+      end
     elseif self._pendingAcceptedGroupData
         and self._pendingAcceptedGroupData.searchResultID == searchResultID then
-      self._pendingAcceptedGroupData = nil
-      self._pendingAcceptedAt = 0
+      -- Removal of an accepted application is normal during the join. Keep
+      -- its short-lived handoff until the actual joined-group/roster event.
+      if not (status == "none" and pending and pending.inviteAccepted) then
+        self._pendingAcceptedGroupData = nil
+        self._pendingAcceptedAt = 0
+      end
     end
+    return
+  end
+
+  if event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
+    self:RefreshAcceptedGroupData(...)
     return
   end
 
   if event == "LFG_LIST_JOINED_GROUP" then
     local searchResultID, groupName = ...
-    local data = getGroupDataFromSearchResultID(searchResultID, groupName)
+    local data = getAcceptedGroupDataFromEventArgs(searchResultID, "inviteaccepted", groupName)
     local pending = self._pendingAcceptedGroupData
-    if not data and pending and pending.searchResultID == searchResultID
+    if pending and pending.searchResultID == searchResultID
         and (GetTime() - (self._pendingAcceptedAt or 0)) <= 30 then
-      data = pending
+      data = mergeAcceptedGroupData(pending, data)
     end
     if data and data.groupName and data.groupName ~= "" then
-      self._pendingAcceptedGroupData = data
-      self._pendingAcceptedAt = GetTime and GetTime() or 0
       self:AnnounceAcceptedGroup(data)
       self._pendingAcceptedGroupData = nil
       self._pendingAcceptedAt = 0
@@ -2284,7 +2393,8 @@ end
 Kaldo:RegisterModule("MMKeys", M)
 
 SLASH_KALDOMMDEBUG1 = "/kaldommdebug"
-SlashCmdList["KALDOMMDEBUG"] = function()
+SlashCmdList["KALDOMMDEBUG"] = function(args)
+  if trim(args) == "flow" then M:DebugMMFlow(); return end
   ensureChallengesUILoaded()
   M:DebugScorePercentiles()
 end

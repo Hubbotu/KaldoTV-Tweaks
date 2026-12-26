@@ -71,6 +71,7 @@ C_ChallengeMode = {
   IsChallengeModeActive = function() return state.runActive end,
   GetSlottedKeystoneInfo = function() return state.slottedMapID end,
   GetMapUIInfo = function(id)
+  if state.mapsUnavailable then return end
   if id == 399 then return 'Bassins de l\'Essence rubis', 399, 1800, nil, 1, 2521 end
   if id == 250 then return 'Temple de Sephraliss', 250, 1800, nil, 1, 1877 end
 end }
@@ -548,7 +549,7 @@ module:OnEvent('READY_CHECK_FINISHED')
 ready()
 assert(#state.messages == 1)
 prepareFocusKick()
-module._focusKickChallengeMapID = nil
+module._focusKickChallengeMapID, module._acceptedGroupData = nil, nil
 ready()
 assert(#state.messages == 0, 'Mythic 0 without a key announced')
 module:OnEvent('READY_CHECK_FINISHED')
@@ -556,7 +557,7 @@ state.slottedMapID = 399
 ready()
 assert(#state.messages == 1, 'Manual group with an inserted key did not announce')
 prepareFocusKick()
-module._focusKickChallengeMapID = nil
+module._focusKickChallengeMapID, module._acceptedGroupData = nil, nil
 state.activeEntry = { activityIDs = { 100 } }
 ready()
 assert(#state.messages == 1, 'Leader Mythic+ listing did not identify the dungeon')
@@ -638,5 +639,130 @@ prepareFocusKick()
 state.runActive = true
 C_PartyInfo.DoReadyCheck()
 assert(#state.messages == 0, 'Local initiator announced during an active key')
+
+-- Blizzard may remove the accepted application before group membership is
+-- updated; this differs from cancellation of an unaccepted invitation.
+reset()
+module:OnEvent('LFG_LIST_APPLICATION_STATUS_UPDATED', 10, 'inviteaccepted', 'invited', 'Weekly +10')
+module:OnEvent('LFG_LIST_APPLICATION_STATUS_UPDATED', 10, 'none', 'inviteaccepted', 'Weekly +10')
+state.results[10], state.inGroup = nil, true
+module:OnEvent('GROUP_ROSTER_UPDATE')
+assert(module._acceptedTeleportPrompt and module._acceptedTeleportPrompt:IsShown(), 'Application cleanup lost the accepted invitation')
+
+reset()
+state.mapsUnavailable = true
+module:OnEvent('LFG_LIST_APPLICATION_STATUS_UPDATED', 10, 'inviteaccepted', 'invited', 'Weekly +10')
+state.results[10], state.mapsUnavailable = nil, false
+module:OnEvent('CHALLENGE_MODE_MAPS_UPDATE')
+state.inGroup = true
+module:OnEvent('GROUP_ROSTER_UPDATE')
+assert(module._acceptedTeleportPrompt and module._acceptedTeleportPrompt:IsShown(), 'Pending invitation lost late map data')
+
+-- Real event ordering: the listing can disappear between invitation and
+-- acceptance, or return partial data while the player joins.
+reset()
+module:OnEvent('LFG_LIST_APPLICATION_STATUS_UPDATED', 10, 'invited', 'applied', 'Weekly +10')
+state.results[10] = nil
+module:OnEvent('LFG_LIST_APPLICATION_STATUS_UPDATED', 10, 'inviteaccepted', 'invited', 'Weekly +10')
+assert(join(), 'Accepted status overwrote the cached invitation destination')
+assert(module._focusKickChallengeMapID == 399, 'Acceptance lost the Focus Kick destination')
+
+reset()
+module:OnEvent('LFG_LIST_APPLICATION_STATUS_UPDATED', 10, 'invited', 'applied', 'Weekly +10')
+state.results[10] = { name = 'Weekly +10' }
+assert(join(), 'Partial joined-group lookup overwrote the complete invitation')
+
+-- Map data may load after joining, even after the search result is gone.
+reset()
+state.mapsUnavailable = true
+assert(not join())
+state.results[10] = nil
+state.mapsUnavailable = false
+module:OnEvent('CHALLENGE_MODE_MAPS_UPDATE')
+assert(module._acceptedTeleportPrompt and module._acceptedTeleportPrompt:IsShown(), 'Late map data did not open the teleport')
+assert(module._focusKickChallengeMapID == 399, 'Late map data did not repair Focus Kick')
+module:DismissAcceptedTeleportPrompt()
+module:OnEvent('CHALLENGE_MODE_MAPS_UPDATE')
+assert(not module._acceptedTeleportPrompt:IsShown(), 'Map refresh reopened a dismissed popup')
+
+-- With no initial listing at all, only updates for the confirmed acceptance
+-- may fill it in. Repeated events must not duplicate the reminder.
+reset()
+module.db.accept_reminder_chat = true
+local listing = state.results[10]
+state.results[10] = nil
+assert(not join())
+state.results[10] = listing
+module:OnEvent('LFG_LIST_SEARCH_RESULT_UPDATED', 99)
+assert(not module._acceptedTeleportPrompt, 'Unrelated listing update used')
+module:OnEvent('LFG_LIST_SEARCH_RESULT_UPDATED', 10)
+assert(module._acceptedTeleportPrompt and module._acceptedTeleportPrompt:IsShown(), 'Late listing data did not open the teleport')
+assert(module._focusKickChallengeMapID == 399 and #state.localMessages == 1)
+module:OnEvent('LFG_LIST_JOINED_GROUP', 10, 'Weekly +10')
+assert(#state.localMessages == 1, 'Enrichment duplicated the acceptance reminder')
+
+reset()
+state.mapsUnavailable = true
+join()
+leave()
+state.mapsUnavailable = false
+state.inGroup = true -- a new manual group must not resurrect the old listing
+module:OnEvent('CHALLENGE_MODE_MAPS_UPDATE')
+module:OnEvent('LFG_LIST_SEARCH_RESULT_UPDATED', 10)
+assert(not module._acceptedTeleportPrompt and not module._focusKickChallengeMapID, 'Late data resurrected a departed group')
+
+reset()
+state.mapsUnavailable = true
+join()
+state.mapsUnavailable, state.combat = false, true
+module:OnEvent('CHALLENGE_MODE_MAPS_UPDATE')
+assert(not module._acceptedTeleportPrompt, 'Late destination created a protected popup in combat')
+state.combat = false
+module:OnEvent('PLAYER_REGEN_ENABLED')
+assert(module._acceptedTeleportPrompt:IsShown(), 'Late destination lost its combat deferral')
+
+reset()
+state.mapsUnavailable = true
+join()
+module:OnEvent('CHALLENGE_MODE_START')
+state.mapsUnavailable = false
+module:OnEvent('CHALLENGE_MODE_MAPS_UPDATE')
+assert(not module._acceptedTeleportPrompt, 'Late destination opened a popup after key start')
+
+-- Recover at ready-check time too if no cache-update event was received.
+reset()
+module.db.focus_kick_enabled = true
+state.mapsUnavailable = true
+join()
+state.mapsUnavailable, state.instance = false, 2521
+ready()
+assert(module._focusKickChallengeMapID == 399 and #state.messages == 1, 'Ready check did not recover newly available map data')
+
+reset()
+join()
+state.results[10] = { name = 'Another listing', activityIDs = { 200 } }
+module:OnEvent('LFG_LIST_SEARCH_RESULT_UPDATED', 10)
+assert(module._focusKickChallengeMapID == 399, 'Reused search cache ID changed the accepted destination')
+
+-- A new premade after a completed run has its own pre-key/ready-check state,
+-- even if the player never went outside the dungeon in between.
+prepareFocusKick()
+ready()
+module:OnEvent('CHALLENGE_MODE_START')
+module:OnEvent('CHALLENGE_MODE_COMPLETED')
+leave()
+join()
+state.now = 110
+ready()
+assert(#state.messages == 2, 'Previous group run/ready-check state suppressed a new group announcement')
+
+-- Diagnostics are bounded and remain local, including when chat is locked.
+prepareFocusKick()
+state.chatLocked = true
+for i = 1, 50 do ready() end
+assert(#module._mmFlowTrace == 40 and #state.messages == 0 and #state.localMessages == 0)
+SlashCmdList.KALDOMMDEBUG('flow')
+assert(#state.localMessages == 41 and #state.messages == 0)
+assert(state.localMessages[41]:find('chat lockdown', 1, true))
 
 print('PASS: MM+ teleports; Focus Kick defaults, eight markers, character macros, combat deferral, pre-key announcements, chat restrictions and ready-check deduplication')

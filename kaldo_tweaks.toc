@@ -1,4 +1,4 @@
-## Interface: 120105
+## Interface: 120107
 ## Title: Kaldo Tweaks
 ## Notes: Small tweaks for Blizz UI made by KaldoTV
 ## Author: KaldoTV
@@ -24,3 +24,5 @@ modules/mm_keys.lua
 modules/auto_macros.lua
 modules/quick_shortcuts.lua
 modules/auto_potion.lua
+modules/world_quests_data.lua
+modules/world_quests.lua

@@ -30,11 +30,29 @@ lua tools/test_equipment_info.lua
 lua tools/test_mm_keys.lua
 lua tools/test_castbar_style.lua
 lua tools/test_quick_shortcuts.lua
+lua tools/test_world_quests.lua
 ```
 
 These checks simulate the WoW APIs. In-game validation is still needed for combat restrictions and visual layout.
 
 ## Features
+
+### World Quests
+
+Enable the module in `/kaldo` to open a collapsible list next to the world map.
+The list follows the displayed zone and shows rewards and time remaining.
+By default, it includes only quests with visible map pins. Turn off this
+filter in the World Quests settings to include every expedition in the zone.
+Filter by activity, reward type or currency, item level upgrades, and
+missing collectible appearances. Click an expedition to highlight its location.
+Shift-click the quest name to toggle tracking in the objective tracker.
+Choose **Profession recipes** in **Rewards** to find recipe items.
+In fullscreen, the panel uses the black side margins to make a full-height column
+on the left when space allows. Its automatic width is capped on ultrawide displays.
+Collapse it to restore the map position. Turn off
+the fullscreen map shift in the module settings for a movable overlay.
+The windowed map docks the panel on its right. Drag the bottom-right corner
+to resize the panel or adjust the column width.
 
 ### Equipment Info
 
@@ -136,6 +154,7 @@ Creates or updates a self-heal / potion macro based on available items, known sp
 - `/kaldostatus` prints the current module status in chat
 - `/kaldoinspect` opens the Group Ready summary
 - `/kaldommdebug` prints Mythic+ percentile diagnostics
+- `/kaldommdebug flow` prints recent group acceptance, teleport and Focus Kick diagnostics locally (run it after an issue, before `/reload`)
 
 ## Compatibility
 

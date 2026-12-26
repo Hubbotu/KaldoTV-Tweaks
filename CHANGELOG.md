@@ -1,7 +1,31 @@
+v0.10.2
+New features
+- World Quests: add a profession recipes filter to the Rewards menu.
+- Shift-click a quest name to start or stop tracking it in the objective tracker.
+- Resize the panel from its bottom-right corner. The addon remembers the size.
+- In fullscreen, dock the panel on the left at full height and shift the map to make room without changing its size. The column fits the available space up to an automatic width limit for ultrawide displays. Collapse it to restore the map position.
+- Turn off fullscreen map shifting in the module settings to use a movable overlay with a saved position. In windowed mode, the panel docks on the right.
+
+Fixes
+- Keep the panel above the map and apply the fullscreen layout as soon as the map opens.
+
+v0.10.1
+Fixes
+- Expedition filters now display only the visible expeditions by default
+
+v0.10.0
+New features
+- Expedition filters are now available!
+
 v0.9.9
 New features
 - Quick Shortcuts: replace repair and auction mount dropdowns with checklists showing only mounts known by the character; preserve existing fixed/random choices and randomly choose among checked mounts.
 - Add the Sporebearer Fungal Strider to both checklists, unchecked by default, with a reminder to assign the corresponding NPC.
+
+Fix
+- MM+ Keys: preserve the accepted dungeon when Group Finder events return partial data or remove the listing/application during the join. Resolve delayed listing/map data without repeating acceptance reminders or reopening dismissed teleport windows.
+- Focus Kick: reset run and ready-check state on leaving the group so a previous key cannot suppress announcements for the next group.
+- Add `/kaldommdebug flow` to print a bounded local trace of group acceptance, teleport state and reasons for skipping Focus Kick announcements.
 
 v0.9.8
 New features
