@@ -243,7 +243,7 @@ local function makeButton(parent, label, width, height)
   b:SetSize(width or 160, height or 28)
   b:SetText("")
   setBackdrop(b, { 0.075, 0.085, 0.090, 0.94 }, C.lineSoft)
-  b.text = createFont(b, "GameFontNormal", label or "Button", C.text)
+  b.text = createFont(b, "GameFontNormal", label or L.UI_BUTTON, C.text)
   b.text:SetPoint("CENTER")
   b:SetScript("OnEnter", function(self)
     setBackdrop(self, { 0.085, 0.105, 0.110, 0.98 }, C.accent)
@@ -259,14 +259,14 @@ local function updateToggleVisual(b, checked)
   if b._checked then
     b.track:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.95)
     b.knob:SetColorTexture(0.810, 1.000, 0.950, 1)
-    b.state:SetText("ON")
+    b.state:SetText(L.UI_ON)
     b.state:SetTextColor(0.70, 1, 0.92, 1)
     b.knob:ClearAllPoints()
     b.knob:SetPoint("RIGHT", b, "RIGHT", -4, 0)
   else
     b.track:SetColorTexture(unpackColor(C.off))
     b.knob:SetColorTexture(0.45, 0.47, 0.48, 1)
-    b.state:SetText("OFF")
+    b.state:SetText(L.UI_OFF)
     b.state:SetTextColor(unpackColor(C.muted))
     b.knob:ClearAllPoints()
     b.knob:SetPoint("LEFT", b, "LEFT", 4, 0)
@@ -344,7 +344,7 @@ local function addKeybind(parent, label, value, onChanged, x, y)
   local row = createPanel(parent, C.panel, C.lineSoft)
   row:SetPoint("TOPLEFT", x, -y)
   row:SetSize(ROW_W, 48)
-  local fs = createFont(row, "GameFontNormal", label or "Key binding", C.text)
+  local fs = createFont(row, "GameFontNormal", label or L.UI_KEY_BINDING, C.text)
   fs:SetPoint("LEFT", 16, 0)
   fs:SetWidth(250)
   local capture = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
@@ -355,12 +355,12 @@ local function addKeybind(parent, label, value, onChanged, x, y)
   capture:SetScript("OnMouseDown", function(self)
     self:SetFocus()
     self:SetPropagateKeyboardInput(false)
-    self:SetText("Press a key (Esc clears)")
+    self:SetText(L.UI_PRESS_KEY)
     self:SetScript("OnKeyDown", function(button, key)
       if key == "ESCAPE" then
         value = ""
         onChanged("")
-        button:SetText("Unbound")
+        button:SetText(L.UI_UNBOUND)
       else
         local parts = {}
         if IsControlKeyDown and IsControlKeyDown() then parts[#parts + 1] = "CTRL" end
@@ -378,9 +378,9 @@ local function addKeybind(parent, label, value, onChanged, x, y)
   end)
   capture:SetScript("OnEditFocusLost", function(self)
     self:SetScript("OnKeyDown", nil)
-    self:SetText(value or "Unbound")
+    self:SetText(value or L.UI_UNBOUND)
   end)
-  capture:SetText(value and value ~= "" and value or "Unbound")
+  capture:SetText(value and value ~= "" and value or L.UI_UNBOUND)
   return row, y + 56
 end
 
@@ -424,7 +424,7 @@ local function addSlider(parent, label, value, minv, maxv, step, onChanged, x, y
 end
 
 local function addButton(parent, label, onClick, x, y)
-  local b = makeButton(parent, label or "Button", 220, 30)
+  local b = makeButton(parent, label or L.UI_BUTTON, 220, 30)
   b:SetPoint("TOPLEFT", x + 384, -y)
   b:SetScript("OnClick", onClick)
   return b, y + 40
@@ -443,10 +443,11 @@ end
 
 local function compactTabLabel(label)
   label = tostring(label or "")
-  if label == "Overlay du meilleur score" then return "Meilleur score" end
-  if label == "Rappel d'acceptation du groupe" then return "Acceptation" end
-  if #label <= 18 then return label end
-  return label:sub(1, 15) .. "..."
+  if label == L.MM_KEYS_SEASON_OVERLAY_HEADER then return L.MM_KEYS_SEASON_OVERLAY_SHORT end
+  if label == L.MM_KEYS_ACCEPT_HEADER then return L.MM_KEYS_ACCEPT_SHORT end
+  local prefix, truncated = NS.UTF8Prefix(label, 18)
+  if not truncated then return prefix end
+  return NS.UTF8Prefix(label, 15) .. "..."
 end
 
 local function addTab(parent, label, selected, onClick, x, y, width)
@@ -515,7 +516,7 @@ local function addDropdown(parent, label, value, values, onChanged, x, y, isTree
         end
       end
     end
-    selector.text:SetText(val and tostring(val) or "Choisir...")
+    selector.text:SetText(val and tostring(val) or L.UI_CHOOSE_PENDING)
   end
 
   UIDropDownMenu_Initialize(dd, function(_, level)
@@ -596,7 +597,7 @@ local function addColorPicker(parent, label, rgba, onChanged, x, y)
   fs:SetPoint("LEFT", 16, 0)
   fs:SetWidth(250)
 
-  local btn = makeButton(row, "Choisir", 150, 28)
+  local btn = makeButton(row, L.UI_CHOOSE, 150, 28)
   btn:SetPoint("RIGHT", -60, 0)
   local swatch = btn:CreateTexture(nil, "OVERLAY")
   swatch:SetSize(24, 24)
@@ -653,11 +654,11 @@ local function refreshModuleButton(modName)
   if not entry then return end
   local db = ensureModuleDB(modName, entry.mod)
   if db.enabled then
-    entry.power:SetText("ON")
+    entry.power:SetText(L.UI_ON)
     entry.power:SetTextColor(0.70, 1, 0.92, 1)
     entry.powerBg:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.88)
   else
-    entry.power:SetText("OFF")
+    entry.power:SetText(L.UI_OFF)
     entry.power:SetTextColor(unpackColor(C.muted))
     entry.powerBg:SetColorTexture(0.150, 0.160, 0.170, 0.90)
   end
@@ -689,13 +690,13 @@ local function buildOptionGroups(modName, title, opts)
 
   if modName == "CraftOrder" then
     local groupNames = {
-      general = "General",
-      detection = "Detection",
-      message = "Message",
-      style = "Style",
-      sound = "Son",
-      position = "Position",
-      completion = "Validation",
+      general = L.UI_GENERAL,
+      detection = L.UI_DETECTION,
+      message = L.UI_MESSAGE,
+      style = L.UI_STYLE,
+      sound = L.UI_SOUND,
+      position = L.UI_POSITION,
+      completion = L.UI_COMPLETION,
     }
     local keyGroups = {
       enabled = "general",
@@ -730,7 +731,7 @@ local function buildOptionGroups(modName, title, opts)
     return groups
   end
 
-  local currentId, currentTitle = "general", "General"
+  local currentId, currentTitle = "general", L.UI_GENERAL
   for _, opt in ipairs(opts) do
     if opt.type == "header" then
       local h = opt.text or title
@@ -900,7 +901,7 @@ local function selectModule(modName)
   local title = getModuleTitle(modName, Kaldo.modules[modName])
   UI.selectedModule = modName
   if frame.headerTitle then frame.headerTitle:SetText(title) end
-  if frame.headerSubtitle then frame.headerSubtitle:SetText("Modules, raccourcis et reglages d'affichage") end
+  if frame.headerSubtitle then frame.headerSubtitle:SetText(L.UI_SUBTITLE) end
   for name, entry in pairs(UI._moduleButtons or {}) do
     if name == modName then
       setBackdrop(entry.button, { C.accent[1] * 0.22, C.accent[2] * 0.22, C.accent[3] * 0.22, 0.95 }, C.accent)
@@ -1022,7 +1023,7 @@ local function createMainFrame()
 
   local header = createFont(frame, "GameFontNormalHuge", "Kaldo Tweaks", C.text)
   header:SetPoint("TOPLEFT", sidebar, "TOPRIGHT", 44, -24)
-  local sub = createFont(frame, "GameFontHighlightSmall", "Modules, raccourcis et reglages d'affichage", C.muted)
+  local sub = createFont(frame, "GameFontHighlightSmall", L.UI_SUBTITLE, C.muted)
   sub:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 2, -8)
   frame.headerTitle = header
   frame.headerSubtitle = sub
@@ -1044,7 +1045,7 @@ local function createMainFrame()
     end
   end)
 
-  local done = makeButton(frame, "Fermer", 160, 28)
+  local done = makeButton(frame, L.UI_CLOSE, 160, 28)
   done:SetPoint("BOTTOMRIGHT", -18, 8)
   done:SetScript("OnClick", function() frame:Hide() end)
 
@@ -1056,7 +1057,7 @@ function UI:Open()
   if InCombatLockdown and InCombatLockdown() then
     self._pendingOpenStandalone = true
     if DEFAULT_CHAT_FRAME then
-      DEFAULT_CHAT_FRAME:AddMessage("|cff7fd1ffKaldo Tweaks:|r configuration queued until combat ends.")
+      DEFAULT_CHAT_FRAME:AddMessage("|cff7fd1ffKaldo Tweaks:|r " .. L.UI_COMBAT_QUEUED)
     end
     return
   end
@@ -1081,9 +1082,9 @@ local function RegisterSettingsPanels()
   local rootFrame = CreateFrame("Frame")
   local title = createFont(rootFrame, "GameFontNormalHuge", "Kaldo Tweaks", C.text)
   title:SetPoint("TOPLEFT", 24, -24)
-  local desc = createFont(rootFrame, "GameFontHighlight", "La configuration complete s'ouvre dans une fenetre dediee plus lisible.", C.muted)
+  local desc = createFont(rootFrame, "GameFontHighlight", L.UI_SETTINGS_DESCRIPTION, C.muted)
   desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -12)
-  local btn = makeButton(rootFrame, "Ouvrir Kaldo Tweaks", 220, 32)
+  local btn = makeButton(rootFrame, L.UI_OPEN, 220, 32)
   btn:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -24)
   btn:SetScript("OnClick", function() UI:Open() end)
 

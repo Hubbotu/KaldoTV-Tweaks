@@ -189,7 +189,7 @@ function M:GetOptions()
   opts[#opts + 1] = { type="number", key="deadFontSize", label=L.FONT_SIZE, min=10, max=120, step=1 }
 
   opts[#opts + 1] = { type="select", key="deadOutline", label=L.OUTLINE,
-    values={{"NONE","None"},{"OUTLINE","Outline"},{"THICKOUTLINE","Thick"},{"MONOCHROMEOUTLINE","Mono"}} }
+    values={{"NONE",L.OUTLINE_NONE},{"OUTLINE",L.OUTLINE_NORMAL},{"THICKOUTLINE",L.OUTLINE_THICK},{"MONOCHROMEOUTLINE",L.OUTLINE_MONO}} }
 
   opts[#opts + 1] = { type="color", key="deadColor", label=L.COLOR }
 
@@ -219,7 +219,7 @@ function M:GetOptions()
   end }
 
   -- ABSENT section
-  opts[#opts + 1] = { type="header", text=L.MISSING }
+  opts[#opts + 1] = { type="header", text=L.PET_MISSING or L.MISSING }
   opts[#opts + 1] = { type="toggle", key="absentEnabled", label=L.ALERT_IF_PET_ABSENT }
 
   opts[#opts + 1] = { type="input",  key="absentText", label=L.TEXT }
@@ -231,7 +231,7 @@ function M:GetOptions()
   opts[#opts + 1] = { type="number", key="absentFontSize", label=L.FONT_SIZE, min=10, max=120, step=1 }
 
   opts[#opts + 1] = { type="select", key="absentOutline", label=L.OUTLINE,
-    values={{"NONE","None"},{"OUTLINE","Outline"},{"THICKOUTLINE","Thick"},{"MONOCHROMEOUTLINE","Mono"}} }
+    values={{"NONE",L.OUTLINE_NONE},{"OUTLINE",L.OUTLINE_NORMAL},{"THICKOUTLINE",L.OUTLINE_THICK},{"MONOCHROMEOUTLINE",L.OUTLINE_MONO}} }
 
   opts[#opts + 1] = { type="color", key="absentColor", label=L.COLOR }
 

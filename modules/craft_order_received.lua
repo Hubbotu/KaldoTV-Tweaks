@@ -43,7 +43,7 @@ local defaults = {
   shadowY = -1,
 
   completeWhisperEnabled = true,
-  completeWhisperText = "Bonjour {client}, ta commande {item} est terminee. Merci !",
+  completeWhisperText = L.CRAFT_COMPLETE_DEFAULT,
 }
 
 local function applyDefaults(db)
@@ -181,14 +181,14 @@ function M:GetOptions()
     { type="number", key="fontSize", label=L.FONT_SIZE, min=10, max=120, step=1 },
 
     { type="select", key="outline", label=L.OUTLINE,
-      values={{"NONE","None"},{"OUTLINE","Outline"},{"THICKOUTLINE","Thick"},{"MONOCHROMEOUTLINE","Mono"}} },
+      values={{"NONE",L.OUTLINE_NONE},{"OUTLINE",L.OUTLINE_NORMAL},{"THICKOUTLINE",L.OUTLINE_THICK},{"MONOCHROMEOUTLINE",L.OUTLINE_MONO}} },
 
     { type="color", key="color", label=L.COLOR},
 
     { type="toggle", key="shadow", label=L.SHADOW },
     { type="color",  key="shadowColor", label=L.SHADOW_COLOR},
     { type="number", key="shadowX", label=L.SHADOW_X, min=-5, max=5, step=1 },
-    { type="number", key="shadowY", label=L.SHADOW_Y or "Ombre Y", min=-5, max=5, step=1 },
+    { type="number", key="shadowY", label=L.SHADOW_Y, min=-5, max=5, step=1 },
 
     { type="toggle", key="playSound", label=L.PLAY_SOUND },
     { type="input", key="soundKit", label="SoundKit ID" },
@@ -209,10 +209,10 @@ function M:GetOptions()
       if m.ShowAlert then m:ShowAlert(true) end
     end },
 
-    { type="header", text="Validation de commande" },
-    { type="toggle", key="completeWhisperEnabled", label="Afficher le bouton MP + Envoyer" },
-    { type="input", key="completeWhisperText", label="Message de validation" },
-    { type="label", text="Variables disponibles : {client}, {item}, {player}" },
+    { type="header", text=L.CRAFT_COMPLETE_HEADER },
+    { type="toggle", key="completeWhisperEnabled", label=L.CRAFT_COMPLETE_ENABLE },
+    { type="input", key="completeWhisperText", label=L.CRAFT_COMPLETE_MESSAGE },
+    { type="label", text=L.CRAFT_COMPLETE_TOKENS },
   }
 end
 
@@ -255,7 +255,7 @@ function M:CreateCompleteWhisperButton(orderView)
 
   local button = CreateFrame("Button", nil, orderView, "UIPanelButtonTemplate")
   button:SetSize(orderView.CompleteOrderButton:GetWidth() or 160, orderView.CompleteOrderButton:GetHeight() or 24)
-  button:SetText("MP + Envoyer")
+  button:SetText(L.CRAFT_COMPLETE_BUTTON)
   button:SetPoint("BOTTOM", orderView.CompleteOrderButton, "TOP", 0, 6)
   button:SetScript("OnClick", function()
     self:SendCompletionWhisper(orderView)
@@ -266,7 +266,7 @@ function M:CreateCompleteWhisperButton(orderView)
   button:SetScript("OnEnter", function(frame)
     if not GameTooltip then return end
     GameTooltip:SetOwner(frame, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Envoie le MP configure puis valide la commande.", 1, 1, 1, true)
+    GameTooltip:AddLine(L.CRAFT_COMPLETE_TOOLTIP, 1, 1, 1, true)
     GameTooltip:Show()
   end)
   button:SetScript("OnLeave", function()

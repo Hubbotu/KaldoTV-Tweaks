@@ -27,21 +27,21 @@ local CATEGORY_ORDER = {
 }
 
 local CATEGORY_LABELS = {
-  raid_buffs = "Raid Buffs",
-  targeted_buffs = "Targeted Buffs",
-  self_buffs = "Self Buffs",
-  consumables = "Consumables",
-  pet_reminders = "Pet Reminders",
-  custom_buffs = "Custom Buffs",
+  raid_buffs = (L and L.BUFF_RAID) or "Raid Buffs",
+  targeted_buffs = (L and L.BUFF_TARGETED) or "Targeted Buffs",
+  self_buffs = (L and L.BUFF_SELF) or "Self Buffs",
+  consumables = (L and L.BUFF_CONSUMABLES) or "Consumables",
+  pet_reminders = (L and L.BUFF_PET) or "Pet Reminders",
+  custom_buffs = (L and L.BUFF_CUSTOM) or "Custom Buffs",
 }
 
 local CATEGORY_DESCRIPTIONS = {
-  raid_buffs = "Buffs expected on the whole group.",
-  targeted_buffs = "Buffs expected on a specific target.",
-  self_buffs = "Buffs expected only on yourself.",
-  consumables = "Consumable or temporary player buffs.",
-  pet_reminders = "Pet-related reminders.",
-  custom_buffs = "Custom placeholders to extend later.",
+  raid_buffs = (L and L.BUFF_RAID_DESC) or "Buffs expected on the whole group.",
+  targeted_buffs = (L and L.BUFF_TARGETED_DESC) or "Buffs expected on a specific target.",
+  self_buffs = (L and L.BUFF_SELF_DESC) or "Buffs expected only on yourself.",
+  consumables = (L and L.BUFF_CONSUMABLES_DESC) or "Consumable or temporary player buffs.",
+  pet_reminders = (L and L.BUFF_PET_DESC) or "Pet-related reminders.",
+  custom_buffs = (L and L.BUFF_CUSTOM_DESC) or "Custom placeholders to extend later.",
 }
 
 local REMINDER_RULES = {
@@ -401,7 +401,7 @@ local REMINDER_RULES = {
     key = "pet_summoned",
     category = "pet_reminders",
     mode = "pet",
-    label = "Pet Summoned",
+    label = (L and L.BUFF_PET_SUMMONED) or "Pet Summoned",
     auraSpellID = nil,
     icon = 132599,
     providers = { classes = { "HUNTER", "WARLOCK", "DEATHKNIGHT" } },

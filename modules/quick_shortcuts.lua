@@ -140,7 +140,7 @@ function M:GetOptions()
       for key, id in pairs(mounts) do
         if id == spellID then
           options[#options + 1] = { type="toggle", key=category .. "_selected." .. key,
-            label=mountLabels[key], tooltip=key == "sporebearer" and
+            label=(C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id)) or mountLabels[key], tooltip=key == "sporebearer" and
               ((L and L.QUICK_SHORTCUTS_SPOREBEARER_HINT) or "Enable only if the matching NPC is assigned to this mount.") or nil }
         end
       end
@@ -168,7 +168,7 @@ function M:GetOptions()
     if not name and C_Item and C_Item.GetItemInfo then name = C_Item.GetItemInfo(itemID) end
     options[#options + 1] = {
       type="toggle", key="hearth_selected." .. tostring(itemID),
-      label=itemID == 6948 and names[itemID] or name or ("Item " .. tostring(itemID)),
+      label=itemID == 6948 and names[itemID] or name or string.format((L and L.ITEM_ID_FMT) or "Item %d", itemID),
     }
   end
   options[#options + 1] = { type="header", text=(L and L.QUICK_SHORTCUTS_MISC) or "Miscellaneous" }

@@ -730,6 +730,11 @@ end
 
 local function buildDungeonAcronym(name)
   if type(name) ~= "string" or name == "" then return "?" end
+  -- ASCII word matching cannot identify Cyrillic or other non-Latin words.
+  if name:find("[\128-\255]") then
+    local compact = name:gsub("[%s%p]+", "")
+    return (NS.UTF8Prefix(compact, 3))
+  end
   local words = {}
   for word in name:gmatch("[%a%d]+") do
     local lower = word:lower()
@@ -750,7 +755,7 @@ local function buildDungeonAcronym(name)
   if compact == "" then
     return "?"
   end
-  return compact:sub(1, math.min(3, #compact))
+  return (NS.UTF8Prefix(compact, 3))
 end
 
 local function getDungeonAcronym(mapChallengeModeID, dungeonName)
@@ -1532,7 +1537,7 @@ function M:EnsureScorePercentileOverlay()
       GameTooltip:AddLine(tostring(data.updated), 0.65, 0.65, 0.65)
     end
     if selfFrame.KaldoScore then
-      GameTooltip:AddLine("Score: " .. tostring(selfFrame.KaldoScore), 0.65, 0.85, 1)
+      GameTooltip:AddLine(string.format((L and L.MM_KEYS_TOOLTIP_SCORE_VALUE) or "Score: %s", tostring(selfFrame.KaldoScore)), 0.65, 0.85, 1)
     end
     if selfFrame.KaldoDataStatus then
       GameTooltip:AddLine(selfFrame.KaldoDataStatus, 0.65, 0.65, 0.65)
@@ -1567,8 +1572,8 @@ refreshScorePercentileOverlay = function(self)
   if not overlay then return end
   overlay.KaldoScore = score
   overlay.KaldoDataStatus = (NS.MMPercentiles and NS.MMPercentiles.regions and NS.MMPercentiles.regions.world)
-    and "Percentile data loaded"
-    or "Using built-in percentile fallback"
+    and ((L and L.MM_KEYS_PERCENTILE_LOADED) or "Percentile data loaded")
+    or ((L and L.MM_KEYS_PERCENTILE_FALLBACK) or "Using built-in percentile fallback")
   overlay:ClearAllPoints()
   if anchor then
     local textHalfWidth = anchor.GetStringWidth and (anchor:GetStringWidth() / 2) or 28
@@ -1926,7 +1931,7 @@ function M:CreateAcceptedTeleportPrompt()
 
   local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", 18, -16)
-  title:SetText("Kaldo Tweaks - MM+")
+  title:SetText((L and L.MM_KEYS_WINDOW_TITLE) or "Kaldo Tweaks - M+")
   title:SetTextColor(0, 0.86, 0.7)
   local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -2, -2)

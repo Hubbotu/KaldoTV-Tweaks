@@ -19,14 +19,14 @@ M.events = {
 local DEFAULT_FONT = "Fonts\\FRIZQT__.TTF"
 
 local BUFF_SUMMARY_RULES = {
-  { label = "Arcane Intellect", icon = 135932, providers = { "MAGE" } },
-  { label = "Battle Shout", icon = 132333, providers = { "WARRIOR" } },
-  { label = "Blessing of the Bronze", icon = 4622448, providers = { "EVOKER" } },
-  { label = "Mark of the Wild", icon = 136078, providers = { "DRUID" } },
-  { label = "Power Word: Fortitude", icon = 135987, providers = { "PRIEST" } },
-  { label = "Skyfury", icon = 4630367, providers = { "SHAMAN" } },
-  { label = "Bloodlust", icon = 136012, providers = { "MAGE", "SHAMAN", "EVOKER", "HUNTER" }, critical = true, shortLabel = "BL" },
-  { label = "Combat Resurrection", icon = 136080, providers = { "DRUID", "DEATHKNIGHT", "WARLOCK", "PALADIN" }, critical = true, shortLabel = "BR" },
+  { spellID = 1459, label = (L and L.BUFF_ARCANE_INTELLECT) or "Arcane Intellect", icon = 135932, providers = { "MAGE" } },
+  { spellID = 6673, label = (L and L.BUFF_BATTLE_SHOUT) or "Battle Shout", icon = 132333, providers = { "WARRIOR" } },
+  { spellID = 381748, label = (L and L.BUFF_BRONZE) or "Blessing of the Bronze", icon = 4622448, providers = { "EVOKER" } },
+  { spellID = 1126, label = (L and L.BUFF_MARK_WILD) or "Mark of the Wild", icon = 136078, providers = { "DRUID" } },
+  { spellID = 21562, label = (L and L.BUFF_FORTITUDE) or "Power Word: Fortitude", icon = 135987, providers = { "PRIEST" } },
+  { spellID = 462854, label = (L and L.BUFF_SKYFURY) or "Skyfury", icon = 4630367, providers = { "SHAMAN" } },
+  { label = (L and L.BUFF_BLOODLUST) or "Bloodlust", icon = 136012, providers = { "MAGE", "SHAMAN", "EVOKER", "HUNTER" }, critical = true, shortLabel = "BL" },
+  { label = (L and L.BUFF_COMBAT_RES) or "Combat Resurrection", icon = 136080, providers = { "DRUID", "DEATHKNIGHT", "WARLOCK", "PALADIN" }, critical = true, shortLabel = "BR" },
 }
 
 local RANGED_CLASS_FALLBACK = {
@@ -894,7 +894,8 @@ function M:UpdateBuffSummary()
       if not GameTooltip then return end
       GameTooltip:SetOwner(selfIcon, "ANCHOR_RIGHT")
       GameTooltip:ClearLines()
-      GameTooltip:AddLine(rule.label, 1, 1, 1)
+      local spellName = rule.spellID and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(rule.spellID)
+      GameTooltip:AddLine(spellName or rule.label, 1, 1, 1)
       GameTooltip:AddLine(
         covered and ((L and L.GROUP_READY_BUFF_COVERED) or "Covered by group") or ((L and L.GROUP_READY_BUFF_MISSING) or "Missing from group"),
         covered and 0.3 or 1,
@@ -1114,7 +1115,7 @@ function M:OnRegister()
       self.db = self:EnsureDB()
     end
     if not self.db.enabled then
-      print("|cff7fd1ffKaldo Tweaks:|r Group Ready module is disabled.")
+      print("|cff7fd1ffKaldo Tweaks:|r " .. ((L and L.GROUP_READY_DISABLED) or "Group Ready module is disabled."))
       return
     end
     self:OpenWindow()
